@@ -69,13 +69,13 @@ A comparison in a static location with clear sky among performance (speed = navi
 | Module | Chipset | Antenna | Multi-Constellation Rate | GPS Only Rate | Signal Quality (C/N0) | Precision | Notes |
 | ------ | ------- | ------- | ------------------------ | ------------- | --------------------- | --------- | ----- |
 | BK880 | M9 | Active | 25 Hz | 25 Hz | 35-40 dBHz | Excellent | Best choice for track use |
-| BK280 | M10 | Passive | 25 Hz | 25 Hz | 30-35 dBHz | Excellent | Best budget option |
+| BK280 | M9 | Passive | 25 Hz | 25 Hz | 30-35 dBHz | Excellent | Best budget option |
 | NEO-M8N | M8N | Active | 5 Hz | 10 Hz | 35-40 dBHz | Very Good | Genuine u-blox, slow refresh |
 | BN880 | M8 | Active | 10 Hz | 18 Hz | 30-35 dBHz | Good | Good balance |
 | BN220 | M8 | Passive | 10 Hz | 18 Hz | ~30 dBHz | Good | Budget, may struggle in poor visibility |
 
 **Key Findings:**
-- **M9/M10 modules (BK series)** offer the best overall performance with 25Hz support
+- **M9 modules (BK series)** offer the best overall performance with 25Hz support
 - **Active antennas** significantly improve signal quality (5-10 dBHz better)
 - **Signal quality (C/N0):** Higher is better; 35+ dBHz is excellent
 - **Galileo** provides better precision than GLONASS in current testing
@@ -139,8 +139,8 @@ There is plenty of information online on drone GPS solutions that explain the op
 
 Configurations tested, optimized for NAMER:
 
-- BK280, BK880 or other 10 series capable of 20Hz or 25Hz with 2+ constellations and tracking 42 channels: Enable GPS, SBAS, Galileo, Glonass
-![All constellations M10 series](images/ucenter_UBX-CFG-GNSS_all_m10series.png)
+- BK280, BK880 (both M9) or other M9/M10 series capable of 20Hz or 25Hz with 2+ constellations and tracking 42 channels: Enable GPS, SBAS, Galileo, Glonass
+![All constellations M9/M10 series](images/ucenter_UBX-CFG-GNSS_all_m10series.png)
 
 
 - BN-880, BN220, NEO-M8Q, NEO-M8M and other devices capable of 10Hz with 2+ constellations: Enable GPS, SBAS, Galileo, Glonass
@@ -439,7 +439,7 @@ B5 62 06 09 0D 00 00 00 00 00 FF FF 00 00 00 00 00 00 17 31 BF
 **Solution:**
 - BN220 has passive antenna - signal quality will be lower than BN880
 - Ensure clear sky view - even thin materials can significantly degrade signal
-- Consider upgrading to BN880 (active antenna) or BK280/BK880 (M9/M10)
+- Consider upgrading to BN880 (active antenna) or BK280/BK880 (M9)
 - Passive antennas struggle in marginal conditions (urban canyons, heavy cloud cover)
 - Expected C/N0: ~30 dBHz (compared to 30-35 dBHz for BN880)
 
@@ -452,14 +452,14 @@ B5 62 06 09 0D 00 00 00 00 00 FF FF 00 00 00 00 00 00 17 31 BF
 - After saving, power cycle and verify settings persist
 - If settings don't persist, module may not have flash - consider replacement
 
-#### BK280 / BK880 Series (M9 / M10 Chipset)
+#### BK280 / BK880 Series (M9 Chipset)
 
 BK-880 pinout, dimensions and datasheet: [BK880/](BK880/README.md)
 
 **Problem:** Can't configure to 25Hz refresh rate
 
 **Solution:**
-- Verify the chipset from the label or listing (BK880: M9140, which is M9)
+- Verify the chipset from the label or listing (BK880 and BK280: M9140-KB, which is M9)
 - M9 and M10 both support 25Hz with multiple constellations enabled
 - In U-Center: View > Messages View > UBX > CFG > RATE
 - Set Measurement Period to 40ms (25Hz = 1000ms/25)

@@ -44,12 +44,12 @@ This repo contains software, a list of hardware, and (simple) schematics to buil
 | GPS Module | Chipset | Max Refresh | Antenna Type | Recommended | Link |
 | ---------- | ------- | ----------- | ------------ | ----------- | ---- |
 | **BK880** | M9 | **25 Hz** | Active | ✓ Best | [Store](https://store.beitian.com/products/beitian-compass-qmc5883l-amp2-6-pix4-pixhawk-gnss-gps-glonass-dual-flight-control-gps-module-bn-880q?variant=44977758011679) |
-| **BK280** | M10 | **25 Hz** | Passive | ✓ Best | [Store](https://store.beitian.com/collections/gps-module/products/beitian-gps-module-with-antenna-ubx-m10050-gnss-chip-ultra-low-power-gnss-receiver-for-track-be-180?variant=44859232420127) |
+| **BK280** | M9 | **25 Hz** | Passive | ✓ Best | [Beitian](https://www.beitian.com/en/sys-pd/854.html) |
 | BN880 | M8 | 10 Hz | Active | Good | [Store](https://store.beitian.com/products/beitian-ubx-m8030-g-mouse-supports-gps-qzss-and-sbas-fixed-wing-traversing-aircraft-gps-module-antenna-bn-180-220-280-357-880-880q?variant=46725104730399&_pos=1&_sid=fe8b2c602&_ss=r) |
 | BN220 | M8 | 10 Hz | Passive | Budget | [Store](https://store.beitian.com/products/beitian-ubx-m8030-g-mouse-supports-gps-qzss-and-sbas-fixed-wing-traversing-aircraft-gps-module-antenna-bn-180-220-280-357-880-880q?variant=46694929989919&_pos=1&_sid=fe8b2c602&_ss=r) |
 | DIYmall NEO-M8N | M8N | 10 Hz | Active | Compatible | [Amazon](https://www.amazon.com/DIYmall-NEO-M8N-Module-HMC5983-Antenna/dp/B012RNLG0K) |
 
-**Note:** Active antennas provide better signal quality. BK880 (M9) and BK280 modules offer 25Hz refresh rate which is ideal for track use. See [GPS setup guide](hardware/GPS) for detailed configuration.
+**Note:** Active antennas provide better signal quality. M9 modules (BK880/BK280) offer 25Hz refresh rate which is ideal for track use. See [GPS setup guide](hardware/GPS) for detailed configuration.
 
 and repeats them back to a logger device, either
 
@@ -93,7 +93,7 @@ You can also interface your GPS to [uBlox u-center](https://www.u-blox.com/en/pr
 
 **Best performance (~$60):**
 - LOLIN D32 PRO with built-in battery charger (~$15-20)
-- BK880 (M9) or BK280 GPS (25Hz) (~$35-45) - [Beitian Store](https://store.beitian.com/)
+- BK880 or BK280 GPS (M9, 25Hz) (~$35-45) - [Beitian Store](https://store.beitian.com/)
 - 2000mAh Li-Ion battery (~$8-12)
 - Custom 3D printed mount
 
@@ -276,7 +276,7 @@ Use this comprehensive shopping list to gather all components for your BonoGPS b
 | | LilyGO T-Energy-S3 | 1 | — | Main controller + 18650 holder | [LilyGO](https://github.com/Xinyuan-LilyGO/T-Energy-S3) | ESP32-S3: BLE and WiFi only, **no BT-SPP**. See [T-Energy-S3 limitations](#lilygo-t-energy-s3-limitations) |
 | **GPS Module** | BN220 (M8, passive) | 1 | $15-20 | Budget GPS | [Beitian Store](https://store.beitian.com/) | 10Hz max, passive antenna |
 | | BN880 (M8, active) | 1 | $23-27 | Good GPS | [Beitian Store](https://store.beitian.com/) | 10Hz max, active antenna (recommended) |
-| | BK280 (M10, passive) | 1 | $35-40 | Best GPS | [Beitian Store](https://store.beitian.com/) | 25Hz capable, passive antenna |
+| | BK280 (M9, passive) | 1 | $35-40 | Best GPS | [Beitian Store](https://store.beitian.com/) | 25Hz capable, passive antenna |
 | | BK880 (M9, active) | 1 | $38-45 | Best GPS | [Beitian Store](https://store.beitian.com/) | 25Hz capable, active antenna (best performance) |
 | | NEO-M8N | 1 | $25-30 | Compatible GPS | [Amazon](https://www.amazon.com/s?k=neo-m8n+gps) | Alternative M8 module |
 | **USB Cable** | Micro USB cable | 1 | $3-5 | Programming & power | Amazon, any electronics store | For ESP32 DevKit |
@@ -840,7 +840,7 @@ See [Troubleshooting FAQ](#troubleshooting-and-faq) for solutions to common prob
 **Q: Which GPS module should I buy?**
 
 **A:** See the [GPS comparison table](#for-the-sw-engineer--maker) in this README. Quick recommendations:
-- **Best performance:** BK880 (M9) or BK280 (25Hz, ~$35-45)
+- **Best performance:** BK880 or BK280 (M9 chipset, 25Hz, ~$35-45)
 - **Good balance:** BN880 (M8 chipset with active antenna, 10Hz, ~$25)
 - **Budget option:** BN220 (M8 chipset with passive antenna, 10Hz, ~$15-20)
 
@@ -978,7 +978,7 @@ See [issues with label enhancement](https://github.com/renatobo/bonogps/issues?q
 - **Ephemeris:** Precise orbital data for specific satellites, valid for 2-4 hours. Required for accurate positioning.
 - **GNSS (Global Navigation Satellite System):** Umbrella term for all satellite navigation systems (GPS, GLONASS, Galileo, BeiDou).
 - **GPS (Global Positioning System):** US satellite navigation system, one type of GNSS.
-- **M8 / M9 / M10:** u-blox GPS chipset generations. M8 supports 10Hz max; M9 (e.g. BK880) and M10 support 25Hz.
+- **M8 / M9 / M10:** u-blox GPS chipset generations. M8 supports 10Hz max; M9 (e.g. BK880, BK280) and M10 support 25Hz.
 - **C/N0 (Carrier-to-Noise Ratio):** Signal quality measurement in dBHz. Higher is better (30-40 dBHz typical, 45+ excellent).
 - **HDOP (Horizontal Dilution of Precision):** Geometric accuracy indicator. Lower is better (<1.0 excellent, 1-2 good, >5 poor).
 - **DOP (Dilution of Precision):** Measure of satellite geometry effect on position accuracy.
