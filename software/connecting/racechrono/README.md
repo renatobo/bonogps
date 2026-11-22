@@ -23,13 +23,13 @@ BonoGPS exposes the [RaceChrono BLE DIY](https://github.com/aollin/racechrono-bl
 1. In the BonoGPS web page, open presets and load **RaceChrono > BLE: RaceChrono DIY device**, set the GPS rate you want (e.g. 25 Hz), then save the configuration
 2. Optionally turn WiFi off on BonoGPS for the session: the ESP32 shares one radio between WiFi and Bluetooth
 3. In RaceChrono, open settings from the gear icon, add a device, choose **RaceChrono DIY**, then the Bluetooth LE option, and pick `BonoGPS-XXXX` from the list. Use it as the GPS
-4. Start recording: GPS info (fix, satellite count, speed) should populate. The satellite sky view needs an NMEA connection (BT-SPP or WiFi), because the BLE packets only carry the satellite count
+4. Start recording: GPS info (fix, satellites used in the fix as reported by GGA, speed) should populate. The satellite sky view needs an NMEA connection (BT-SPP or WiFi), because the BLE packets only carry the number of satellites used in the fix, as reported by GGA
 
 Notes:
 - The GPS is set to GGA + RMC with GSA and GSV polled every 5 seconds; the encoder reads GGA and RMC, and VDOP from GSA
 - Keep GGA and RMC at the same rate (the receiver default, which the preset does not change). If they differ, every fix is still sent, but fixes without an RMC carry no speed or heading and go out one fix late
 - The preset also turns on **BLE bonding** (Connections > BLE bonding in the main menu, off by default) so the phone reconnects encrypted without re-pairing. If you paired before bonding was on, forget BonoGPS in the phone's Bluetooth settings once and pair again
-- Unlike the NMEA presets, the BLE preset keeps all constellations and the receiver's own talker IDs (no GP-only restriction), so RaceChrono shows the receiver's real satellite count. If you loaded the BLE preset on older firmware, load it again and save the configuration to pick this up. After a save, the whole preset (GLL/VTG off included) is re-applied at every boot, so a receiver that loses its settings on power-off still ends up with the same sentences
+- Unlike the NMEA presets, the BLE preset keeps all constellations and the receiver's own talker IDs (no GP-only restriction), so RaceChrono shows the satellites used in the fix across all constellations, as reported by GGA. If you loaded the BLE preset on older firmware, load it again and save the configuration to pick this up. After a save, the whole preset (GLL/VTG off included) is re-applied at every boot, so a receiver that loses its settings on power-off still ends up with the same sentences
 - Speed is sent in km/h as the spec requires; if RaceChrono's speed ever looks about 1.85x off, the knots-to-km/h conversion is the place to check
 
 ## Setup over BT-SPP on Android
@@ -83,6 +83,8 @@ When you click on the lower left green "swipe up" icon, you'll be able to see fu
 
 
 ## GPS configuration for NMEA messages
+
+This applies to the NMEA connections (WiFi and BT-SPP). The BLE preset sends binary packets and accepts any talker ID, see [Setup over BLE](#setup-over-ble).
 
 Instructions directly from the SW Developer of RaceChrono in the support forum point out [here](https://racechrono.com/forum/discussion/comment/11252/#Comment_11252) and [here](https://racechrono.com/forum/discussion/1421/best-settings-for-qstarz818xt)
 

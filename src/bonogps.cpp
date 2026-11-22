@@ -1320,7 +1320,7 @@ void handle_menu()
 void handle_preset()
 {
   String mainpage((char *)0);
-  mainpage.reserve(1600);
+  mainpage.reserve(2200);
   mainpage += generate_html_header(true);
 #if defined(PLATFORMIO)
   #define DOCUMENTATION_CONNECTING "https://github.com/" GIT_REPO "/../../../../bonogps#connecting-to-an-app"
@@ -1343,15 +1343,20 @@ void handle_preset()
 #endif // defined(BTSPPENABLED) || defined(BLEENABLED)
 
   // racechrono main page - WiFi (TCP/IP NMEA 0183, RaceChrono DIY device) works on every board,
-  // BT-SPP is an extra option only where the chip has classic Bluetooth
-  mainpage += F("<details open><summary>RaceChrono <a target='_blank' href='https://racechrono.com/'>?</a></summary><article>Recommended options:<br><ul><li>Talker id GPS for all systems</li><li>Restrict GSV to GPS</li><li>no GBS</li><li>GSA+GSV polling every 5 sec</li><li>10 Hz updates</li></ul></article><article><p>Load options for:<p><a href='/racechrono/wifi'>WiFi: RaceChrono DIY device, NMEA 0183</a></p>");
-#ifdef RACECHRONO_BLE_ENABLED
-  mainpage += F("<p><a href='/racechrono/ble'>BLE: RaceChrono DIY device (phone keeps mobile data)</a></p>");
-#endif
+  // BT-SPP is an extra option only where the chip has classic Bluetooth.
+  // The NMEA transports (WiFi, BT-SPP) need the GP talker; the binary BLE preset takes any talker.
+  // No preset changes the GPS rate: it keeps the one selected in the main menu.
+  mainpage += F("<details open><summary>RaceChrono <a target='_blank' href='https://racechrono.com/'>?</a></summary><article>NMEA 0183 over WiFi or BT-SPP, recommended options:<br><ul><li>Talker id GPS for all systems</li><li>Restrict GSV to GPS</li><li>no GBS</li><li>GSA+GSV polling every 5 sec</li><li>10 Hz updates recommended: the preset keeps your selected rate, set it in the main menu</li></ul></article><article><p>Load options for:<p><a href='/racechrono/wifi'>WiFi: RaceChrono DIY device, NMEA 0183</a></p>");
 #ifdef BTSPPENABLED
   mainpage += F("<p><a href='/racechrono/android'>Android: BT-SPP</a></p>");
 #endif
-  mainpage += F("</article></details>");
+  mainpage += F("</article>");
+#ifdef RACECHRONO_BLE_ENABLED
+  // clear:both starts a new row: the articles float at half width on wide screens, and without it
+  // the BLE block tucks in beside the taller NMEA options instead of below them
+  mainpage += F("<article style='clear:both'>Binary GPS packets over BLE, recommended options:<br><ul><li>Any talker id, all constellations</li><li>no GBS</li><li>GSA+GSV polling every 5 sec</li><li>BLE bonding on</li><li>Rate: the preset keeps your selected rate (up to 25 Hz over BLE), set it in the main menu</li></ul></article><article><p>Load options for:<p><a href='/racechrono/ble'>BLE: RaceChrono DIY device (phone keeps mobile data)</a></p></article>");
+#endif
+  mainpage += F("</details>");
 
   // racetime main page
   mainpage += F("<details open><summary>Racetime Lite <a target='_blank' href='https://www.racetimeapp.com/en/'>?</a></summary><article>Recommended options:<br><ul><li>Talker id GPS for all systems</li><li>GLL+VTG+RMC+GGA Enabled</li><li>no GSA GSV GBS</li><li>10 Hz updates</li></ul></article><article><p>Load options for:<p><a href='/racetime/wifi'>WiFi: TCP/IP NMEA</a></p>");
