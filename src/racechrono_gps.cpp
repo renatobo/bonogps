@@ -11,9 +11,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-// If both GGA and RMC were seen within this window, a fix is only sent once
-// both sentences of the same epoch arrived. Otherwise (only one of them is
-// enabled on the GPS) each sentence is sent on its own.
+// If both GGA and RMC were seen within this window, a fix is sent as soon as
+// both sentences of the same epoch arrived. An epoch that only gets one of them
+// (GGA and RMC at different rates, or a lost sentence) is sent with what it has
+// when the next epoch starts, one epoch late, instead of being dropped.
+// If only one of them is enabled on the GPS, each sentence is sent right away.
 #define RC_PAIR_WINDOW_MS 2000UL
 // VDOP only comes from GSA, which the RaceChrono preset polls every 5 s
 #define RC_VDOP_MAX_AGE_MS 15000UL
@@ -277,6 +279,12 @@ void RaceChronoGpsEncoder::beginEpoch(int32_t time_ms)
 {
   if (time_ms == ep.time_ms)
     return;
+  // The previous epoch never got its other sentence: send what it has
+  if (ep.time_ms >= 0 && !ep.emitted && (ep.has_gga || ep.has_rmc) && date_valid)
+  {
+    build();
+    ready = true;
+  }
   memset(&ep, 0, sizeof(ep));
   ep.time_ms = time_ms;
 }
@@ -310,6 +318,8 @@ void RaceChronoGpsEncoder::handleRMC(char **f, int n)
   int32_t t;
   if (!parse_time(f[1], &t))
     return;
+  // flush the previous epoch first, so at UTC midnight it keeps the old date
+  beginEpoch(t);
   // RMC is the only source of the date
   uint8_t dd, mm, yy;
   if (parse_date(f[9], &dd, &mm, &yy))
@@ -319,7 +329,6 @@ void RaceChronoGpsEncoder::handleRMC(char **f, int n)
     date_yy = yy;
     date_valid = true;
   }
-  beginEpoch(t);
   seen_rmc = true;
   last_rmc_ms = now;
   ep.has_rmc = true;
@@ -349,8 +358,10 @@ void RaceChronoGpsEncoder::handleGSA(char **f, int n)
 
 void RaceChronoGpsEncoder::maybeEmit()
 {
-  // the time characteristic needs the date, which only RMC carries
-  if (ep.emitted || !date_valid)
+  // the time characteristic needs the date, which only RMC carries.
+  // One packet per sentence: if this line already flushed the previous epoch,
+  // this one goes out with its other sentence, or when the next epoch starts.
+  if (ep.emitted || !date_valid || ready)
     return;
   // Wait for the other sentence of this epoch only if the GPS is sending it
   bool need_gga = seen_gga && (now - last_gga_ms) <= RC_PAIR_WINDOW_MS;

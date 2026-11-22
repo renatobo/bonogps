@@ -93,7 +93,7 @@ private:
   void handleRMC(char **f, int n);
   void handleGSA(char **f, int n);
   // Called with the time of a GGA/RMC sentence before merging it: a new time
-  // starts a new epoch (an incomplete previous epoch is dropped).
+  // starts a new epoch (an incomplete previous epoch is sent as it is).
   void beginEpoch(int32_t time_ms);
   void maybeEmit();
   void build();
