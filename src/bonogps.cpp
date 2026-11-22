@@ -151,6 +151,7 @@ typedef struct
   bool nmeaGBS = true;    // Enable GBS sentence
   bool nmeaTcpServer = false;   // Enable TCP server for NMEA sentences
   bool ble_active = true;       // Enable BLE Server
+  bool ble_bonding = false;     // Store BLE pairing keys (bond). Off by default, the RaceChrono BLE preset turns it on
   bool btspp_active = false;    // Enable BT-SPP Server
   bool trackaddict = false;     // Enable predefined TrackAddict mode
   bool racechrono = false;      // Enable predefined RaceChrono mode
@@ -228,6 +229,7 @@ void bt_callback(esp_spp_cb_event_t event, esp_spp_cb_param_t *param);
 bool ble_deviceConnected = false;
 void ble_start();
 void ble_stop();
+void ble_apply_security();
 String ble_client_address;
 #endif
 
@@ -578,6 +580,8 @@ void ReadNVMPreferences()
   stored_preferences.nmeaGLL = prefs.getBool("nmeagll", stored_preferences.nmeaGLL);
   stored_preferences.nmeaTcpServer = prefs.getBool("nmeatcp", stored_preferences.nmeaTcpServer);
   stored_preferences.ble_active = prefs.getBool("ble", stored_preferences.ble_active);
+  // missing on upgrade: keep the previous pairing behavior (no bonding)
+  stored_preferences.ble_bonding = prefs.getBool("blebond", false);
   stored_preferences.btspp_active = prefs.getBool("btspp", stored_preferences.btspp_active);
   stored_preferences.trackaddict = prefs.getBool("trackaddict", stored_preferences.trackaddict);
   stored_preferences.racechrono = prefs.getBool("racechrono", stored_preferences.racechrono);
@@ -636,6 +640,7 @@ void StoreNVMPreferences(bool savewifi = false)
   size_t_written = prefs.putBool("nmeagll", stored_preferences.nmeaGLL);
   size_t_written = prefs.putBool("nmeatcp", stored_preferences.nmeaTcpServer);
   size_t_written = prefs.putBool("ble", stored_preferences.ble_active);
+  size_t_written = prefs.putBool("blebond", stored_preferences.ble_bonding);
   size_t_written = prefs.putBool("btspp", stored_preferences.btspp_active);
   size_t_written = prefs.putBool("trackaddict", stored_preferences.trackaddict);
   size_t_written = prefs.putBool("racechrono", stored_preferences.racechrono);
@@ -1285,6 +1290,7 @@ void handle_menu()
   mainpage += html_select("WiFi mode ", wifi_values, wifi_names, wifi_status, String("wifi"), 2);
 #ifdef BLEENABLED
   mainpage += input_onoff("Bluetooth LE", "ble", stored_preferences.ble_active);
+  mainpage += input_onoff("BLE bonding", "blebond", stored_preferences.ble_bonding);
 #endif
 #ifdef BTSPPENABLED
   mainpage += input_onoff("Bluetooth SPP", "btspp", stored_preferences.btspp_active);
@@ -1396,6 +1402,31 @@ void handle_ble()
     webserver.send_P(200, text_json, json_ok);
 #else
     webserver.send(200, html_text, generate_html_body(F("Turn <b>off</b> BLE<br><a href='/savecfg/nowifi'>Save settings</a>")));
+#endif // SHORT_API
+  }
+}
+// BLE bonding: store the pairing keys so a bonded phone reconnects encrypted right away.
+// Takes effect for the next pairing, also while BLE is already running.
+void handle_blebond()
+{
+  String onoff = webserver.pathArg(0);
+  log_i("Set BLE bonding to %s ", onoff);
+  if (onoff == "on" || onoff == "off")
+  {
+    stored_preferences.ble_bonding = (onoff == "on");
+    ble_apply_security();
+#ifdef SHORT_API
+    webserver.send_P(200, text_json, json_ok);
+#else
+    webserver.send(200, html_text, generate_html_body(stored_preferences.ble_bonding ? F("Turned <b>ON</b> BLE bonding<br><a href='/savecfg/nowifi'>Save settings</a>") : F("Turned <b>OFF</b> BLE bonding<br><a href='/savecfg/nowifi'>Save settings</a>")));
+#endif // SHORT_API
+  }
+  else
+  {
+#ifdef SHORT_API
+    webserver.send_P(400, text_json, json_error);
+#else
+    webserver.send(400, html_text, generate_html_body(F("Error setting BLE bonding")));
 #endif // SHORT_API
   }
 }
@@ -1901,6 +1932,9 @@ void handle_racechrono_ble()
   // /racechrono/ble
   log_i("Setting optimal configuration for RaceChrono via BLE (RaceChrono DIY device)");
   gps_enable_racechrono_ble();
+  // Bond with the phone: without stored keys, Android reconnects to a bond the device forgot,
+  // fails encryption and drops the link after ~5-30 s
+  stored_preferences.ble_bonding = true;
 #ifdef BTSPPENABLED
   if (stored_preferences.btspp_active)
   {
@@ -1917,6 +1951,11 @@ void handle_racechrono_ble()
   {
     ble_start();
     stored_preferences.ble_active = true;
+  }
+  else
+  {
+    // BLE already running: ble_start() is skipped, so apply bonding for the next pairing here
+    ble_apply_security();
   }
   String message((char *)0);
   message.reserve(70);
@@ -2176,6 +2215,8 @@ void handle_status()
   message += String(BLE_SERVICE_UUID, HEX);
   message += F("<br>BLE Characteristic: ");
   message += String(BLE_CHARACTERISTIC_UUID, HEX);
+  message += F("<br>BLE bonding: ");
+  message += (stored_preferences.ble_bonding ? F("ON") : F("OFF (default)"));
 #else
   message += details_stop_start;
   message += F("><summary>BLE n/a in this firmware</summary></details>");
@@ -2427,6 +2468,7 @@ void WebConfig_start()
 #endif
 #ifdef BLEENABLED
   webserver.on(UriBraces("/ble/{}"), handle_ble);
+  webserver.on(UriBraces("/blebond/{}"), handle_blebond);
 #endif
 #ifdef RACECHRONO_BLE_ENABLED
   webserver.on("/racechrono/ble", handle_racechrono_ble);
@@ -2670,6 +2712,15 @@ class MyCharacteristicCallbacks : public NimBLECharacteristicCallbacks
   }
 } MyCommandCharacteristicCallbacks;
 
+// Pairing security from the saved setting: bonding on/off, no MITM (no display/keypad),
+// Secure Connections. NimBLE reads it when a pairing starts, so calling this while BLE
+// is running applies to the next pairing without restarting the stack.
+void ble_apply_security()
+{
+  if (NimBLEDevice::isInitialized())
+    NimBLEDevice::setSecurityAuth(stored_preferences.ble_bonding, /*mitm*/ false, /*sc*/ true);
+}
+
 void ble_start()
 {
 #ifdef BTSPPENABLED
@@ -2689,10 +2740,7 @@ void ble_start()
   ble_mtu = NimBLEDevice::getMTU();
   log_d("BLE MTU set to: %d", ble_mtu);
   NimBLEDevice::setSecurityIOCap(BLE_HS_IO_NO_INPUT_OUTPUT);
-  // Bond (store the keys), no MITM (no display/keypad), Secure Connections.
-  // Without bonding the phone keeps a bond the device never stored: every reconnect fails
-  // encryption (key missing), Android starts re-pairing and drops the link after ~5-30 s.
-  NimBLEDevice::setSecurityAuth(/*bonding*/ true, /*mitm*/ false, /*sc*/ true);
+  ble_apply_security();
   // Create the BLE Server
   pServer = NimBLEDevice::createServer();
   pServer->setCallbacks(&MyServerCallbacks);

@@ -722,7 +722,7 @@ This code is developed specifically for ESP32, and tested with [PlatformIO](http
 - **Service UUID:** 1819 (Location and Navigation Service), NMEA sentences for Harry's Lap Timer
 - **RaceChrono DIY service UUID:** 0x1FF8, binary GPS packets (20 bytes per fix) for RaceChrono. Exposed whenever BLE is on
 - **Max throughput:** ~20Hz with NMEA and minimal satellite info; 25Hz tested with RaceChrono DIY packets
-- **Pairing:** bonded, no PIN. Reconnects reuse the stored keys instead of pairing again
+- **Pairing:** no PIN. Bonding is off by default; turn it on with Connections > BLE bonding (the RaceChrono BLE preset turns it on) so reconnects reuse the stored keys instead of pairing again
 - **iOS support:** Full (recommended connection method)
 - **Board support:** All boards, including ESP32-S3
 
@@ -786,7 +786,7 @@ This code is developed specifically for ESP32, and tested with [PlatformIO](http
 **Connection limitations:**
 - **BT-SPP reconnection:** Android may require device restart or re-pairing
 - **BLE throughput:** Limited to ~20Hz with full NMEA messages (Harry's Lap Timer); RaceChrono's binary packets are tested at 25Hz
-- **BLE bonds:** The device stores a limited number of bonded phones; when it's full, the oldest bond is dropped and that phone has to pair again
+- **BLE bonds:** With BLE bonding on, the device stores a limited number of bonded phones; when it's full, the oldest bond is dropped and that phone has to pair again
 - **WiFi TCP:** Single client at a time for GPS data stream
 - **Memory pressure:** Running BLE + BT-SPP + WiFi simultaneously may cause instability
 
@@ -878,6 +878,7 @@ Active antennas provide significantly better signal quality. Avoid NEO-M8N if yo
 **A:** Common solutions:
 - Load the **RaceChrono > BLE: RaceChrono DIY device** preset and save the configuration, so BLE stays on after a restart
 - In RaceChrono, add the device as **RaceChrono DIY** > Bluetooth LE, not as a generic Bluetooth GPS
+- Check that **Connections > BLE bonding** is on (the preset turns it on). Without it, BonoGPS doesn't keep the pairing keys, so a phone that paired fails encryption when it reconnects and can drop the link after a few seconds
 - If pairing fails after a firmware update or after pairing other phones, "forget" BonoGPS in the phone's Bluetooth settings and pair again. The device keeps a limited number of bonds and drops the oldest when full
 - WiFi and Bluetooth share one radio: turning BonoGPS WiFi off for the session can help
 - See the [RaceChrono setup guide](software/connecting/racechrono#setup-over-ble)
