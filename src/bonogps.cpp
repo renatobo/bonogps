@@ -1818,10 +1818,11 @@ void handle_trackaddict()
   }
   else
   {
+    // unknown choice: client error, nothing was changed
 #ifdef SHORT_API
-    webserver.send_P(500, text_json, json_error);
+    webserver.send_P(400, text_json, json_error);
 #else
-    webserver.send(200, html_text, generate_html_body(String("Error setting TrackAddict")));
+    webserver.send(400, html_text, generate_html_body(String("Error setting TrackAddict")));
 #endif
     return;
   }
