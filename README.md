@@ -507,7 +507,7 @@ After completing the Quick Start, use this checklist to confirm your BonoGPS is 
 
 **❌ Wrong NimBLE library version**
 - **Why it matters:** Breaking changes between versions 1.x, 2.x, and 3.x
-- **Solution:** Use NimBLE-Arduino version **2.x** specifically
+- **Solution:** Use NimBLE-Arduino version **2.4.0** or a newer 2.x
 - **Error:** Compilation fails with "class NimBLEDevice has no member..."
 
 **❌ Not cloning from Git (downloading ZIP instead)**
@@ -853,7 +853,7 @@ Active antennas provide significantly better signal quality. Avoid NEO-M8N if yo
 **A:** This is typically caused by:
 - **Insufficient partition space:** Ensure you're using the "Minimal SPIFFS" partition scheme (1.9MB app space)
 - **Memory issues:** Both BLE and BT-SPP enabled simultaneously can cause memory pressure. Try disabling one if not needed
-- **Library conflicts:** Ensure you're using NimBLE-Arduino version 2.x (not 1.x)
+- **Library conflicts:** Ensure you're using NimBLE-Arduino version 2.4.0 or a newer 2.x (not 1.x)
 - Check the [closed issue #60](https://github.com/renatobo/bonogps/issues/60) for resolution details
 
 **Q: Can't reconnect to RaceChrono via BT-SPP after first disconnect**
@@ -910,7 +910,7 @@ The built-in blue LED indicates the mode:
 **Q: Arduino IDE compilation fails with NimBLE errors**
 
 **A:** Solutions:
-- Use NimBLE-Arduino version **2.x** (not 1.x or 3.x)
+- Use NimBLE-Arduino version **2.4.0** or a newer 2.x (not 1.x or 3.x)
 - Install the exact library versions from `platform.ini` `lib_deps` section
 - Use EasyButton version **2.0.1** specifically (newer versions have breaking changes)
 - Ensure you selected "Minimal SPIFFS (1.9MB)" partition scheme
@@ -1031,7 +1031,7 @@ See [issues with label enhancement](https://github.com/renatobo/bonogps/issues?q
 - **Arduino IDE:** Beginner-friendly development environment for programming ESP32.
 - **PlatformIO:** Professional IDE extension for VS Code, preferred for BonoGPS development.
 - **Library:** Pre-written code package that adds functionality (e.g., NimBLE-Arduino for Bluetooth).
-- **NimBLE:** Lightweight Bluetooth Low Energy library for ESP32. BonoGPS requires version 2.x.
+- **NimBLE:** Lightweight Bluetooth Low Energy library for ESP32. BonoGPS requires version 2.4.0 or a newer 2.x.
 - **Preset:** Pre-configured settings for specific apps, loaded via web interface (Device > Load Preset).
 
 **u-blox Configuration Terms:**
