@@ -85,6 +85,7 @@ For example, if you don't need BT-SPP or BLE, you can remove them. The most impo
 
 - `BTSPPENABLED` Include BT-SPP capabilities (default: enabled)
 - `BLEENABLED` Include BLE capabilities (default: enabled)
+- `RACECHRONO_BLE_ENABLED` Include the RaceChrono DIY BLE GPS service and its preset (default: enabled, needs `BLEENABLED`). It is defined in `src/racechrono_gps.h` so both source files see it; comment it out there to remove the feature (about 5.5KB of flash)
 - `ENABLE_OTA` Include OTA capabilities (default: disabled)
 - `SHOWBATTERY` Display battery status for boards that have built-in (like [LOLIN D32 PRO](../hardware/esp32/lolin_d32_pro.md)])
 

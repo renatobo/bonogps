@@ -26,6 +26,12 @@
 #define BTSPPENABLED // add BT-SPP stack, remove if unnecessary as it uses quite a bit of flash space; ESP32-S3 has no classic BT/BR-EDR radio, so this is skipped there
 #endif
 #define BLEENABLED   // add BLE stack, remove if unnecessary as it uses quite a bit of flash space
+// RaceChrono BLE GPS service (binary packets, 0x1FF8): switch it off with RACECHRONO_BLE_ENABLED
+// in src/racechrono_gps.h, the header shared with the encoder. It needs BLEENABLED.
+#include "racechrono_gps.h"
+#if defined(RACECHRONO_BLE_ENABLED) && !defined(BLEENABLED)
+#undef RACECHRONO_BLE_ENABLED
+#endif
 // #define ENABLE_OTA     // add OTA Enable here if you are using Arduino IDE, otherwise use -DENABLE_OTA in platformio
 #define HIGHER_GPS_RATES // enable 20Hz and 25Hz GPS rates, not all GPS support these rates
 
@@ -83,11 +89,13 @@
 #define BLE_SERVICE_UUID (uint16_t)0x1819        // SERVICE_LOCATION_AND_NAVIGATION_UUID
 #define BLE_CHARACTERISTIC_UUID (uint16_t)0x2A67 // CHARACTERISTIC_LOCATION_AND_SPEED_CHARACTERISTIC_UUID
 #define BLE_MTU 185                              // Maximum Transmission Unit for BLE. 185 is a safe tested value
+#ifdef RACECHRONO_BLE_ENABLED
 // RaceChrono BLE DIY API (https://github.com/aollin/racechrono-ble-diy-device): binary GPS packets
 // that RaceChrono reads directly, exposed next to the NMEA service above
 #define RC_BLE_SERVICE_UUID (uint16_t)0x1FF8     // RaceChrono DIY service
 #define RC_BLE_GPS_MAIN_UUID (uint16_t)0x0003    // GPS main characteristic, 20 bytes per fix
 #define RC_BLE_GPS_TIME_UUID (uint16_t)0x0004    // GPS time characteristic, date + hour
+#endif
 
 /* 
  Monitor UART settings
@@ -216,7 +224,6 @@ void bt_callback(esp_spp_cb_event_t event, esp_spp_cb_param_t *param);
 // Arduino IDE users: set them in NimBLE-Arduino's src/nimconfig.h instead.
 // The BLE device name comes from NimBLEDevice::init(ble_device_id) in setup.
 #include <NimBLEDevice.h>
-#include "racechrono_gps.h"
 // ble runtime
 bool ble_deviceConnected = false;
 void ble_start();
@@ -779,6 +786,7 @@ void gps_enable_racechrono()
 #endif
   stored_preferences.racechrono = true;
 }
+#ifdef RACECHRONO_BLE_ENABLED
 // RaceChrono over BLE: the DIY encoder accepts any talker ID, so unlike the NMEA
 // presets keep the system-dependent talker and all constellations. That way the
 // GGA satellite count (shown by RaceChrono) is the receiver's real one instead of
@@ -797,6 +805,7 @@ void gps_enable_racechrono_ble()
   stored_preferences.nmeaGSAGSVpolling = 0;
 #endif
 }
+#endif // RACECHRONO_BLE_ENABLED
 
 /*
   WiFi connections (server, client, status led)
@@ -1316,7 +1325,7 @@ void handle_preset()
   // racechrono main page - WiFi (TCP/IP NMEA 0183, RaceChrono DIY device) works on every board,
   // BT-SPP is an extra option only where the chip has classic Bluetooth
   mainpage += F("<details open><summary>RaceChrono <a target='_blank' href='https://racechrono.com/'>?</a></summary><article>Recommended options:<br><ul><li>Talker id GPS for all systems</li><li>Restrict GSV to GPS</li><li>no GBS</li><li>GSA+GSV polling every 5 sec</li><li>10 Hz updates</li></ul></article><article><p>Load options for:<p><a href='/racechrono/wifi'>WiFi: RaceChrono DIY device, NMEA 0183</a></p>");
-#ifdef BLEENABLED
+#ifdef RACECHRONO_BLE_ENABLED
   mainpage += F("<p><a href='/racechrono/ble'>BLE: RaceChrono DIY device (phone keeps mobile data)</a></p>");
 #endif
 #ifdef BTSPPENABLED
@@ -1883,7 +1892,7 @@ void handle_racechrono_wifi()
   message += FPSTR(savecfg);
   webserver.send(200, html_text, generate_html_body(message));
 }
-#ifdef BLEENABLED
+#ifdef RACECHRONO_BLE_ENABLED
 // RaceChrono over BLE: the device always exposes the RaceChrono DIY service (0x1FF8) while BLE is
 // on, so this preset only sets the GPS messages RaceChrono needs (GGA+RMC, GSA polled for VDOP) and
 // makes sure BLE is running. Works on every board, phone data is untouched (no phone WiFi needed).
@@ -2418,6 +2427,8 @@ void WebConfig_start()
 #endif
 #ifdef BLEENABLED
   webserver.on(UriBraces("/ble/{}"), handle_ble);
+#endif
+#ifdef RACECHRONO_BLE_ENABLED
   webserver.on("/racechrono/ble", handle_racechrono_ble);
 #endif
 #ifdef TASK_SCHEDULER
@@ -2545,6 +2556,7 @@ void OTA_stop()
 NimBLEServer *pServer = NULL;
 NimBLECharacteristic *pCharacteristicGPS = NULL;
 NimBLECharacteristic *pCharacteristicCommand = NULL;
+#ifdef RACECHRONO_BLE_ENABLED
 NimBLECharacteristic *pCharacteristicRcGpsMain = NULL;
 NimBLECharacteristic *pCharacteristicRcGpsTime = NULL;
 RaceChronoGpsEncoder rcGpsEncoder;
@@ -2569,6 +2581,7 @@ void ble_racechrono_gps_feed(const uint8_t *buf, size_t len)
     pCharacteristicRcGpsMain->notify();
   }
 }
+#endif // RACECHRONO_BLE_ENABLED
 #if defined(SHOWBATTERY)
 NimBLECharacteristic *pCharBattery = NULL;
 
@@ -2690,6 +2703,7 @@ void ble_start()
   // Start advertising
   NimBLEAdvertising *pAdvertising = NimBLEDevice::getAdvertising();
 
+#ifdef RACECHRONO_BLE_ENABLED
   // RaceChrono DIY service, advertised first so it always fits in the advertising packet
   NimBLEService *pServiceRaceChrono = pServer->createService(RC_BLE_SERVICE_UUID);
   pCharacteristicRcGpsMain = pServiceRaceChrono->createCharacteristic(RC_BLE_GPS_MAIN_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
@@ -2698,6 +2712,7 @@ void ble_start()
   pCharacteristicRcGpsMain->setValue(rcGpsEncoder.mainPacket(), RACECHRONO_GPS_MAIN_SIZE);
   pCharacteristicRcGpsTime->setValue(rcGpsEncoder.timePacket(), RACECHRONO_GPS_TIME_SIZE);
   pAdvertising->addServiceUUID(pServiceRaceChrono->getUUID());
+#endif
 
   pAdvertising->addServiceUUID(pServiceGPS->getUUID());
 
@@ -2751,10 +2766,14 @@ void ble_start()
   // define appearance, from https://www.bluetooth.com/wp-content/uploads/Sitecore-Media-Library/Gatt/Xml/Characteristics/org.bluetooth.characteristic.gap.appearance.xml
   pAdvertising->setAppearance(5186);
   /** If your device is battery powered you may consider setting scan response to false as it will extend battery life at the expense of less data sent.  */
-  // Scan response is on anyway: it carries the device name, so RaceChrono's device list shows
-  // "BonoGPS-XXXX" next to the CAN bridge instead of a bare address.
+#ifdef RACECHRONO_BLE_ENABLED
+  // Scan response is on for RaceChrono: it carries the device name, so RaceChrono's device list
+  // shows "BonoGPS-XXXX" next to other DIY devices (e.g. a CAN bridge) instead of a bare address.
   pAdvertising->enableScanResponse(true);
   pAdvertising->setName(ble_device_id);
+#else
+  pAdvertising->enableScanResponse(false);
+#endif
   // pAdvertising->setMinPreferred(0x06); // functions that help with iPhone connections issue -> find out more at https://github.com/h2zero/NimBLE-Arduino/issues/129
   // pAdvertising->setMinPreferred(0x0);  // set value to 0x00 to not advertise this parameter
 
@@ -2767,9 +2786,11 @@ void ble_stop()
   if (NimBLEDevice::isInitialized())
   {
     NimBLEDevice::stopAdvertising();
+#ifdef RACECHRONO_BLE_ENABLED
     // deinit(true) deletes the server and its characteristics
     pCharacteristicRcGpsMain = NULL;
     pCharacteristicRcGpsTime = NULL;
+#endif
     NimBLEDevice::deinit(true);
     #if defined(SHOWBATTERY) && defined(TASK_SCHEDULER)
     tBLEBatteryNotify.disable();
@@ -3052,11 +3073,14 @@ void loop()
     }
 #endif
 
-#ifdef BLEENABLED
+#ifdef RACECHRONO_BLE_ENABLED
     // RaceChrono binary GPS packets: decoded even with no client connected, so the
     // date is already known and the first fix goes out as soon as RaceChrono connects
     if (stored_preferences.ble_active)
       ble_racechrono_gps_feed(sbuf, len);
+#endif
+
+#ifdef BLEENABLED
 
     if (ble_deviceConnected && stored_preferences.ble_active)
     {

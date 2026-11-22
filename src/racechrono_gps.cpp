@@ -5,6 +5,8 @@
 ******************************************************************************/
 #include "racechrono_gps.h"
 
+#ifdef RACECHRONO_BLE_ENABLED
+
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -432,3 +434,5 @@ void RaceChronoGpsEncoder::build()
 
   packets_built++;
 }
+
+#endif // RACECHRONO_BLE_ENABLED

@@ -17,6 +17,14 @@
 ******************************************************************************/
 #pragma once
 
+// Compile-time switch for the whole RaceChrono BLE GPS feature: this encoder and,
+// in bonogps.cpp, the 0x1FF8 service, its preset/route and the UART feed.
+// Comment it out to build without it; plain BLE (Harry's LapTimer) is unaffected.
+// It lives here so both bonogps.cpp and racechrono_gps.cpp see it. Needs BLEENABLED.
+#define RACECHRONO_BLE_ENABLED
+
+#ifdef RACECHRONO_BLE_ENABLED
+
 #include <stdint.h>
 #include <stddef.h>
 
@@ -120,3 +128,5 @@ private:
   uint32_t packets_built;
   uint32_t checksum_errors;
 };
+
+#endif // RACECHRONO_BLE_ENABLED
