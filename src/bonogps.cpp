@@ -156,6 +156,9 @@ typedef struct
   bool trackaddict = false;     // Enable predefined TrackAddict mode
   bool racechrono = false;      // Enable predefined RaceChrono mode
   bool racetime = false;        // Enable predefined RaceTime mode
+#ifdef RACECHRONO_BLE_ENABLED
+  bool racechrono_ble = false;  // Enable predefined RaceChrono over BLE mode
+#endif
   uint8_t nmeaGSAGSVpolling = 0;  // Poll GSA and GSV info every n seconds
   char wifi_ssid[WIFI_SSID_MAXLEN];   // SSID of the WiFi network in WIFI_AP mode
   char wifi_key[WIFI_KEY_MAXLEN];     // Key of the WiFi network in WIFI_AP mode
@@ -586,6 +589,9 @@ void ReadNVMPreferences()
   stored_preferences.trackaddict = prefs.getBool("trackaddict", stored_preferences.trackaddict);
   stored_preferences.racechrono = prefs.getBool("racechrono", stored_preferences.racechrono);
   stored_preferences.racetime = prefs.getBool("racetime", stored_preferences.racetime);
+#ifdef RACECHRONO_BLE_ENABLED
+  stored_preferences.racechrono_ble = prefs.getBool("racechronoble", stored_preferences.racechrono_ble);
+#endif
 
   if (stored_preferences.ble_active && stored_preferences.btspp_active)
   {
@@ -645,6 +651,9 @@ void StoreNVMPreferences(bool savewifi = false)
   size_t_written = prefs.putBool("trackaddict", stored_preferences.trackaddict);
   size_t_written = prefs.putBool("racechrono", stored_preferences.racechrono);
   size_t_written = prefs.putBool("racetime", stored_preferences.racetime);
+#ifdef RACECHRONO_BLE_ENABLED
+  size_t_written = prefs.putBool("racechronoble", stored_preferences.racechrono_ble);
+#endif
 
   if (size_t_written > 0)
   {
@@ -709,6 +718,9 @@ void gps_disable_all()
   stored_preferences.trackaddict = false;
   stored_preferences.racechrono = false;
   stored_preferences.racetime = false;
+#ifdef RACECHRONO_BLE_ENABLED
+  stored_preferences.racechrono_ble = false;
+#endif
 }
 // Single source of truth for mapping a rate (Hz) to the matching UBX command.
 // Rate is orthogonal to app presets: presets configure NMEA messages only.
@@ -795,8 +807,9 @@ void gps_enable_racechrono()
 // RaceChrono over BLE: the DIY encoder accepts any talker ID, so unlike the NMEA
 // presets keep the system-dependent talker and all constellations. That way the
 // GGA satellite count (shown by RaceChrono) is the receiver's real one instead of
-// GPS satellites only. The racechrono flag stays false, so the boot path re-applies
-// this through the default branch (UBLOX_INIT_CHANNEL_ALL) and polls with GN.
+// GPS satellites only. It has its own racechrono_ble flag (the racechrono flag stays
+// false, so GSA/GSV are polled with GN), and the boot path re-applies the whole
+// preset from it, GLL/VTG off included.
 void gps_enable_racechrono_ble()
 {
   log_i("Setting GPS for RaceChrono over BLE (all constellations)");
@@ -809,6 +822,7 @@ void gps_enable_racechrono_ble()
 #else
   stored_preferences.nmeaGSAGSVpolling = 0;
 #endif
+  stored_preferences.racechrono_ble = true;
 }
 #endif // RACECHRONO_BLE_ENABLED
 
@@ -2997,6 +3011,13 @@ void gps_initialize_settings()
   {
     gps_enable_racetime();
   }
+#ifdef RACECHRONO_BLE_ENABLED
+  else if (stored_preferences.racechrono_ble)
+  {
+    // a receiver that powers up with GLL/VTG on would otherwise keep sending them
+    gps_enable_racechrono_ble();
+  }
+#endif
   else
   {
     push_gps_message(UBLOX_INIT_CHANNEL_ALL, sizeof(UBLOX_INIT_CHANNEL_ALL));
