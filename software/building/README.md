@@ -51,7 +51,7 @@ If you would like to define custom targets for your build, I recommend using a `
 
 ### External Libraries
 
-- [NimBLE-Arduino](https://github.com/h2zero/NimBLE-Arduino) version **2.4.0** or newer 2.x. Older 2.x releases need `NimBLEService::start()` calls that the firmware no longer makes, so the BLE services would not show up on the phone
+- [NimBLE-Arduino](https://github.com/h2zero/NimBLE-Arduino) version **2.5.2** or newer 2.x. Releases before 2.4.0 need `NimBLEService::start()` calls that the firmware no longer makes, so the BLE services would not show up on the phone; 2.5.2 adds stack fixes on top (host timer use-after-free on deinit, which BonoGPS does when turning BLE off)
 - [Uptime Library](https://github.com/YiannisBourkelis/Uptime-Library)
 - [EasyButton](https://easybtn.earias.me/) specifically version 2.0.1: do not use any other version. This feature will be migrated to another library, as EasyButton is no longer developed and the latest version is not working
 - [Task Scheduler](https://github.com/arkhipenko/TaskScheduler) 
@@ -143,9 +143,9 @@ Within the Arduino IDE, from `Tools > Partition Scheme`
 **Problem:** `NimBLE-Arduino compilation errors` or `class NimBLEDevice has no member...`
 
 **Solution:**
-- Install NimBLE-Arduino **version 2.4.0 or newer 2.x** (not 1.x, not 3.x, not 2.x older than 2.4.0)
-- In Arduino IDE: Library Manager → Search "NimBLE-Arduino" → Install version 2.4.0 or a newer 2.x
-- In PlatformIO: Specified in `platformio.ini` as `h2zero/NimBLE-Arduino @ ^2.4.0`
+- Install NimBLE-Arduino **version 2.5.2 or newer 2.x** (not 1.x, not 3.x, not 2.x older than 2.5.2)
+- In Arduino IDE: Library Manager → Search "NimBLE-Arduino" → Install version 2.5.2 or a newer 2.x
+- In PlatformIO: Specified in `platformio.ini` as `h2zero/NimBLE-Arduino @ ^2.5.2`
 
 **Problem:** `EasyButton.h errors` or `undefined reference to EasyButton`
 
