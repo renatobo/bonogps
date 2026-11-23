@@ -523,7 +523,7 @@ After completing the Quick Start, use this checklist to confirm your BonoGPS is 
 ### Hardware Assembly Mistakes
 
 **❌ Powering the GPS from the wrong voltage**
-- **Why it matters:** Modules differ. 5V damages a module rated for 3.3V only, while BN-880 and BK-880 need 3.6-5.5V, so the ESP32's 3.3V pin is below their minimum
+- **Why it matters:** Modules differ. 5V damages a module rated for 3.3V only, while BN-880, BK-880 and BK-280 need 3.6-5.5V, so the ESP32's 3.3V pin is below their minimum
 - **Solution:** Check the module's supply range and wire VCC to match (see [GPS power by module](#gps-power-by-module))
 - **Result:** A 3.3V-only module fed 5V is permanently damaged; an under-powered module may work poorly or not at all
 
@@ -643,7 +643,8 @@ Check your module's supply range before wiring VCC. They differ, and the ESP32's
 | ------ | ---------- | ------------- | ------ |
 | BN-880 | 3.6-5.5V, typical 5.0V | 5V | [BN-880 datasheet](hardware/GPS/BK880/BN-880-datasheet.pdf) |
 | BK-880 | 3.6-5.5V, typical 5.0V | 5V | [BK-880 pinout sheet](hardware/GPS/BK880/BK-880-pinout.jpg) |
-| BN-220, BK-280, NEO-M8N and others | Not documented in this repo: check the module's datasheet | 3.3V if the datasheet allows it, otherwise 5V | — |
+| BK-280 | 3.6-5.5V, typical 5.0V | 5V | [Beitian BK-280 spec page](https://www.beitian.com/en/sys-pd/854.html) |
+| BN-220, NEO-M8N and others | Not documented in this repo: check the module's datasheet | 3.3V if the datasheet allows it, otherwise 5V | — |
 
 - **Where to get 5V:** the ESP32 board's 5V/VIN pin carries USB power when USB is connected. On battery, check what that pin carries on your board. On the LilyGO T-Energy-S3 it's the raw battery voltage (3.0-4.2V), so the [T-Energy-S3 case build](hardware/assembled/models/LilygoT-EnergyS3Case/README.md) adds a 5V boost converter.
 - **3.3V and a 3.6-5.5V module:** the older BN880 builds in [hardware/assembled](hardware/assembled) ran the BN880 from the 3.3V pin. That worked for them, but it's below the module's rated minimum.
