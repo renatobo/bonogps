@@ -2686,14 +2686,17 @@ class MyServerCallbacks : public NimBLEServerCallbacks
     ble_deviceConnected = false;
     ble_client_address = "";
 
-    log_i("BLE Advertisting restarted");
-
     #if defined(SHOWBATTERY) && defined(TASK_SCHEDULER)
     tBLEBatteryNotify.disable();
     #endif
 
-    // v2 of NimBLE: Advertising is no longer automatically restarted when a peer disconnects, so we need to enable it
-    NimBLEDevice::startAdvertising();
+    // v2 of NimBLE: Advertising is no longer automatically restarted when a peer disconnects, so we need to enable it.
+    // Not when BLE is being turned off: ble_stop() disconnects the peer while the stack shuts down.
+    if (stored_preferences.ble_active)
+    {
+      log_i("BLE Advertisting restarted");
+      NimBLEDevice::startAdvertising();
+    }
   }
 } MyServerCallbacks;
 
@@ -2763,7 +2766,8 @@ void ble_start()
   ble_apply_security();
   // Create the BLE Server
   pServer = NimBLEDevice::createServer();
-  pServer->setCallbacks(&MyServerCallbacks);
+  // MyServerCallbacks is a static object: false stops deinit(true) in ble_stop() from deleting it
+  pServer->setCallbacks(&MyServerCallbacks, false);
   // Create the BLE Service for GPS - Service and Location
   NimBLEService *pServiceGPS = pServer->createService(BLE_SERVICE_UUID);
   // Create a BLE Characteristic for the GPS - Speed and Location characteristic
