@@ -22,8 +22,16 @@
  Enable or disable features
  */
 
-#define BTSPPENABLED // add BT-SPP stack, remove if unnecessary as it uses quite a bit of flash space
+#ifndef CONFIG_IDF_TARGET_ESP32S3
+#define BTSPPENABLED // add BT-SPP stack, remove if unnecessary as it uses quite a bit of flash space; ESP32-S3 has no classic BT/BR-EDR radio, so this is skipped there
+#endif
 #define BLEENABLED   // add BLE stack, remove if unnecessary as it uses quite a bit of flash space
+// RaceChrono BLE GPS service (binary packets, 0x1FF8): switch it off with RACECHRONO_BLE_ENABLED
+// in src/racechrono_gps.h, the header shared with the encoder. It needs BLEENABLED.
+#include "racechrono_gps.h"
+#if defined(RACECHRONO_BLE_ENABLED) && !defined(BLEENABLED)
+#undef RACECHRONO_BLE_ENABLED
+#endif
 // #define ENABLE_OTA     // add OTA Enable here if you are using Arduino IDE, otherwise use -DENABLE_OTA in platformio
 #define HIGHER_GPS_RATES // enable 20Hz and 25Hz GPS rates, not all GPS support these rates
 
@@ -81,6 +89,13 @@
 #define BLE_SERVICE_UUID (uint16_t)0x1819        // SERVICE_LOCATION_AND_NAVIGATION_UUID
 #define BLE_CHARACTERISTIC_UUID (uint16_t)0x2A67 // CHARACTERISTIC_LOCATION_AND_SPEED_CHARACTERISTIC_UUID
 #define BLE_MTU 185                              // Maximum Transmission Unit for BLE. 185 is a safe tested value
+#ifdef RACECHRONO_BLE_ENABLED
+// RaceChrono BLE DIY API (https://github.com/aollin/racechrono-ble-diy-device): binary GPS packets
+// that RaceChrono reads directly, exposed next to the NMEA service above
+#define RC_BLE_SERVICE_UUID (uint16_t)0x1FF8     // RaceChrono DIY service
+#define RC_BLE_GPS_MAIN_UUID (uint16_t)0x0003    // GPS main characteristic, 20 bytes per fix
+#define RC_BLE_GPS_TIME_UUID (uint16_t)0x0004    // GPS time characteristic, date + hour
+#endif
 
 /* 
  Monitor UART settings
@@ -136,10 +151,14 @@ typedef struct
   bool nmeaGBS = true;    // Enable GBS sentence
   bool nmeaTcpServer = false;   // Enable TCP server for NMEA sentences
   bool ble_active = true;       // Enable BLE Server
+  bool ble_bonding = false;     // Store BLE pairing keys (bond). Off by default, the RaceChrono BLE preset turns it on
   bool btspp_active = false;    // Enable BT-SPP Server
   bool trackaddict = false;     // Enable predefined TrackAddict mode
   bool racechrono = false;      // Enable predefined RaceChrono mode
   bool racetime = false;        // Enable predefined RaceTime mode
+#ifdef RACECHRONO_BLE_ENABLED
+  bool racechrono_ble = false;  // Enable predefined RaceChrono over BLE mode
+#endif
   uint8_t nmeaGSAGSVpolling = 0;  // Poll GSA and GSV info every n seconds
   char wifi_ssid[WIFI_SSID_MAXLEN];   // SSID of the WiFi network in WIFI_AP mode
   char wifi_key[WIFI_KEY_MAXLEN];     // Key of the WiFi network in WIFI_AP mode
@@ -203,17 +222,17 @@ void bt_callback(esp_spp_cb_event_t event, esp_spp_cb_param_t *param);
   BLE stack (iOS)
 */
 #ifdef BLEENABLED
-#define CONFIG_BT_NIMBLE_ROLE_CENTRAL_DISABLED // No BLE client
-#define CONFIG_BT_NIMBLE_ROLE_OBSERVER_DISABLED // No BLE Scan
-#define CONFIG_BT_NIMBLE_MAX_CONNECTIONS 2
-#define CONFIG_BT_NIMBLE_MAX_BONDS 2
-#define CONFIG_BT_NIMBLE_SVC_GAP_DEVICE_NAME BONOGPS_MDNS
-#define CONFIG_NIMBLE_STACK_USE_MEM_POOLS 1 // Enable the use of memory pools for stack operations. This will use slightly more RAM but may provide more stability.
+// NimBLE stack settings (no BLE client or scan, 2 connections, 2 bonds) are set as
+// build flags in platformio.ini, so they apply to the NimBLE library sources too:
+// a #define here only affects this file and leaves the library on its defaults.
+// Arduino IDE users: set them in NimBLE-Arduino's src/nimconfig.h instead.
+// The BLE device name comes from NimBLEDevice::init(ble_device_id) in setup.
 #include <NimBLEDevice.h>
 // ble runtime
 bool ble_deviceConnected = false;
 void ble_start();
 void ble_stop();
+void ble_apply_security();
 String ble_client_address;
 #endif
 
@@ -564,10 +583,15 @@ void ReadNVMPreferences()
   stored_preferences.nmeaGLL = prefs.getBool("nmeagll", stored_preferences.nmeaGLL);
   stored_preferences.nmeaTcpServer = prefs.getBool("nmeatcp", stored_preferences.nmeaTcpServer);
   stored_preferences.ble_active = prefs.getBool("ble", stored_preferences.ble_active);
+  // missing on upgrade: keep the previous pairing behavior (no bonding)
+  stored_preferences.ble_bonding = prefs.getBool("blebond", false);
   stored_preferences.btspp_active = prefs.getBool("btspp", stored_preferences.btspp_active);
   stored_preferences.trackaddict = prefs.getBool("trackaddict", stored_preferences.trackaddict);
   stored_preferences.racechrono = prefs.getBool("racechrono", stored_preferences.racechrono);
   stored_preferences.racetime = prefs.getBool("racetime", stored_preferences.racetime);
+#ifdef RACECHRONO_BLE_ENABLED
+  stored_preferences.racechrono_ble = prefs.getBool("racechronoble", stored_preferences.racechrono_ble);
+#endif
 
   if (stored_preferences.ble_active && stored_preferences.btspp_active)
   {
@@ -622,10 +646,14 @@ void StoreNVMPreferences(bool savewifi = false)
   size_t_written = prefs.putBool("nmeagll", stored_preferences.nmeaGLL);
   size_t_written = prefs.putBool("nmeatcp", stored_preferences.nmeaTcpServer);
   size_t_written = prefs.putBool("ble", stored_preferences.ble_active);
+  size_t_written = prefs.putBool("blebond", stored_preferences.ble_bonding);
   size_t_written = prefs.putBool("btspp", stored_preferences.btspp_active);
   size_t_written = prefs.putBool("trackaddict", stored_preferences.trackaddict);
   size_t_written = prefs.putBool("racechrono", stored_preferences.racechrono);
   size_t_written = prefs.putBool("racetime", stored_preferences.racetime);
+#ifdef RACECHRONO_BLE_ENABLED
+  size_t_written = prefs.putBool("racechronoble", stored_preferences.racechrono_ble);
+#endif
 
   if (size_t_written > 0)
   {
@@ -690,6 +718,9 @@ void gps_disable_all()
   stored_preferences.trackaddict = false;
   stored_preferences.racechrono = false;
   stored_preferences.racetime = false;
+#ifdef RACECHRONO_BLE_ENABLED
+  stored_preferences.racechrono_ble = false;
+#endif
 }
 // Single source of truth for mapping a rate (Hz) to the matching UBX command.
 // Rate is orthogonal to app presets: presets configure NMEA messages only.
@@ -772,6 +803,28 @@ void gps_enable_racechrono()
 #endif
   stored_preferences.racechrono = true;
 }
+#ifdef RACECHRONO_BLE_ENABLED
+// RaceChrono over BLE: the DIY encoder accepts any talker ID, so unlike the NMEA
+// presets keep the system-dependent talker and all constellations. That way the
+// GGA satellite count (shown by RaceChrono) is the receiver's real one instead of
+// GPS satellites only. It has its own racechrono_ble flag (the racechrono flag stays
+// false, so GSA/GSV are polled with GN), and the boot path re-applies the whole
+// preset from it, GLL/VTG off included.
+void gps_enable_racechrono_ble()
+{
+  log_i("Setting GPS for RaceChrono over BLE (all constellations)");
+  gps_enable_common();
+  push_gps_message(UBLOX_INIT_CHANNEL_ALL, sizeof(UBLOX_INIT_CHANNEL_ALL));
+#ifdef TASK_SCHEDULER
+  // GSA carries VDOP for the encoder; GSV is polled too for NMEA clients
+  control_poll_GSA_GSV(5);
+  stored_preferences.nmeaGSAGSVpolling = 5;
+#else
+  stored_preferences.nmeaGSAGSVpolling = 0;
+#endif
+  stored_preferences.racechrono_ble = true;
+}
+#endif // RACECHRONO_BLE_ENABLED
 
 /*
   WiFi connections (server, client, status led)
@@ -1251,6 +1304,7 @@ void handle_menu()
   mainpage += html_select("WiFi mode ", wifi_values, wifi_names, wifi_status, String("wifi"), 2);
 #ifdef BLEENABLED
   mainpage += input_onoff("Bluetooth LE", "ble", stored_preferences.ble_active);
+  mainpage += input_onoff("BLE bonding", "blebond", stored_preferences.ble_bonding);
 #endif
 #ifdef BTSPPENABLED
   mainpage += input_onoff("Bluetooth SPP", "btspp", stored_preferences.btspp_active);
@@ -1266,7 +1320,7 @@ void handle_menu()
 void handle_preset()
 {
   String mainpage((char *)0);
-  mainpage.reserve(1000);
+  mainpage.reserve(2200);
   mainpage += generate_html_header(true);
 #if defined(PLATFORMIO)
   #define DOCUMENTATION_CONNECTING "https://github.com/" GIT_REPO "/../../../../bonogps#connecting-to-an-app"
@@ -1286,24 +1340,39 @@ void handle_preset()
   mainpage += F("<details open><summary>Harry Lap Timer <a href='https://www.gps-laptimer.de/'>?</a></summary><article>Recommended options:<br><ul><li>GBS streaming</li><li>GSA GSV polling</li><li>10 Hz updates</li><li>Android: BT-SPP Connection</li></ul></article><article><Load options for:<p><a href='/hlt/tcpip'>iOS + Android: WiFi</a></p><p><a href='/hlt/android'>Android: BT-SPP</a></p><p>A save config and restart are recommended after enabling/disabling BT-SPP</article></details>");
 #endif
 #endif // defined(BTSPPENABLED) && defined(BLEENABLED)
+#endif // defined(BTSPPENABLED) || defined(BLEENABLED)
 
+  // racechrono main page - WiFi (TCP/IP NMEA 0183, RaceChrono DIY device) works on every board,
+  // BT-SPP is an extra option only where the chip has classic Bluetooth.
+  // The NMEA transports (WiFi, BT-SPP) need the GP talker; the binary BLE preset takes any talker.
+  // No preset changes the GPS rate: it keeps the one selected in the main menu.
+  mainpage += F("<details open><summary>RaceChrono <a target='_blank' href='https://racechrono.com/'>?</a></summary><article>NMEA 0183 over WiFi or BT-SPP, recommended options:<br><ul><li>Talker id GPS for all systems</li><li>Restrict GSV to GPS</li><li>no GBS</li><li>GSA+GSV polling every 5 sec</li><li>10 Hz updates recommended: the preset keeps your selected rate, set it in the main menu</li></ul></article><article><p>Load options for:<p><a href='/racechrono/wifi'>WiFi: RaceChrono DIY device, NMEA 0183</a></p>");
 #ifdef BTSPPENABLED
-  // racechrono main page
-  // TODO: Add WiFi option for iOS
-  mainpage += F("<details open><summary>RaceChrono <a target='_blank' href='https://racechrono.com/'>?</a></summary><article>Recommended options:<br><ul><li>Talker id GPS for all systems</li><li>Restrict GSV to GPS</li><li>no GBS</li><li>GSA+GSV polling every 5 sec</li><li>10 Hz updates</li><li>BT-SPP Connection only</li></ul></article><article><p>Load options for:<p><a href='/racechrono/android'>Android: BT-SPP</a></p></article></details>");
+  mainpage += F("<p><a href='/racechrono/android'>Android: BT-SPP</a></p>");
+#endif
+  mainpage += F("</article>");
+#ifdef RACECHRONO_BLE_ENABLED
+  // clear:both starts a new row: the articles float at half width on wide screens, and without it
+  // the BLE block tucks in beside the taller NMEA options instead of below them
+  mainpage += F("<article style='clear:both'>Binary GPS packets over BLE, recommended options:<br><ul><li>Any talker id, all constellations</li><li>no GBS</li><li>GSA+GSV polling every 5 sec</li><li>BLE bonding on</li><li>Rate: the preset keeps your selected rate (up to 25 Hz over BLE), set it in the main menu</li></ul></article><article><p>Load options for:<p><a href='/racechrono/ble'>BLE: RaceChrono DIY device (phone keeps mobile data)</a></p></article>");
+#endif
+  mainpage += F("</details>");
 
   // racetime main page
-  mainpage += F("<details open><summary>Racetime Lite <a target='_blank' href='https://www.racetimeapp.com/en/'>?</a></summary><article>Recommended options:<br><ul><li>Talker id GPS for all systems</li><li>GLL+VTG+RMC+GGA Enabled</li><li>no GSA GSV GBS</li><li>10 Hz updates</li><li>BT-SPP Connection only</li></ul></article><article><p>Load options for:<p><a href='/racetime/android'>Android: BT-SPP</a></p></article></details>");
+  mainpage += F("<details open><summary>Racetime Lite <a target='_blank' href='https://www.racetimeapp.com/en/'>?</a></summary><article>Recommended options:<br><ul><li>Talker id GPS for all systems</li><li>GLL+VTG+RMC+GGA Enabled</li><li>no GSA GSV GBS</li><li>10 Hz updates</li></ul></article><article><p>Load options for:<p><a href='/racetime/wifi'>WiFi: TCP/IP NMEA</a></p>");
+#ifdef BTSPPENABLED
+  mainpage += F("<p><a href='/racetime/android'>Android: BT-SPP</a></p>");
+#endif
+  mainpage += F("</article></details>");
 
   // trackaddict main page
-  mainpage += F("<details open><summary>TrackAddict <a target='_blank' href='https://www.hptuners.com/product/trackaddict-app/'>?</a></summary><article>Required options:<br><ul><li>Talker id GPS for all systems</li><li>no GSA GSV GBS </li><li>GLL Streaming</li><li>10 Hz updates</li><li>BT-SPP Connection only</li></ul></article>");
+  mainpage += F("<details open><summary>TrackAddict <a target='_blank' href='https://www.hptuners.com/product/trackaddict-app/'>?</a></summary><article>Required options:<br><ul><li>Talker id GPS for all systems</li><li>no GSA GSV GBS </li><li>GLL Streaming</li><li>10 Hz updates</li></ul></article><article><p>Load options for:<p><a href='/trackaddict/wifi'>WiFi: TCP/IP NMEA</a></p></article>");
+#ifdef BTSPPENABLED
   mainpage += input_onoff("Android: BT-SPP", "trackaddict", stored_preferences.trackaddict);
-  mainpage += F("<article><p>A save config and restart are recommended after enabling/disabling BT-SPP</p></article></details>");
+  mainpage += F("<article><p>A save config and restart are recommended after enabling/disabling BT-SPP</p></article>");
 #endif
+  mainpage += F("</details>");
 
-#else
-  String mainpage = "No settings available with this firmware options";
-#endif
   log_i("Handle load preset");
   webserver.setContentLength(CONTENT_LENGTH_UNKNOWN);
   webserver.send_P(200, html_text, WEBPORTAL_HEADER);
@@ -1352,6 +1421,31 @@ void handle_ble()
     webserver.send_P(200, text_json, json_ok);
 #else
     webserver.send(200, html_text, generate_html_body(F("Turn <b>off</b> BLE<br><a href='/savecfg/nowifi'>Save settings</a>")));
+#endif // SHORT_API
+  }
+}
+// BLE bonding: store the pairing keys so a bonded phone reconnects encrypted right away.
+// Takes effect for the next pairing, also while BLE is already running.
+void handle_blebond()
+{
+  String onoff = webserver.pathArg(0);
+  log_i("Set BLE bonding to %s ", onoff);
+  if (onoff == "on" || onoff == "off")
+  {
+    stored_preferences.ble_bonding = (onoff == "on");
+    ble_apply_security();
+#ifdef SHORT_API
+    webserver.send_P(200, text_json, json_ok);
+#else
+    webserver.send(200, html_text, generate_html_body(stored_preferences.ble_bonding ? F("Turned <b>ON</b> BLE bonding<br><a href='/savecfg/nowifi'>Save settings</a>") : F("Turned <b>OFF</b> BLE bonding<br><a href='/savecfg/nowifi'>Save settings</a>")));
+#endif // SHORT_API
+  }
+  else
+  {
+#ifdef SHORT_API
+    webserver.send_P(400, text_json, json_error);
+#else
+    webserver.send(400, html_text, generate_html_body(F("Error setting BLE bonding")));
 #endif // SHORT_API
   }
 }
@@ -1724,24 +1818,24 @@ void handle_trackaddict()
   }
   else
   {
+    // unknown choice: client error, nothing was changed
 #ifdef SHORT_API
-    webserver.send_P(200, text_json, json_ok);
+    webserver.send_P(400, text_json, json_error);
 #else
-    String message((char *)0);
-    message.reserve(70);
-    message += F("Set TrackAddict ");
-    message += FPSTR(savecfg);
-    webserver.send(200, html_text, generate_html_body(String("Error setting TrackAddict")));
+    webserver.send(400, html_text, generate_html_body(String("Error setting TrackAddict")));
 #endif
+    return;
   }
 #ifdef SHORT_API
-  webserver.send_P(500, text_json, json_error);
+  webserver.send_P(200, text_json, json_ok);
 #else
-  webserver.send(200, html_text, generate_html_body(String("Error setting TrackAddict")));
+  String message((char *)0);
+  message.reserve(70);
+  message += F("Set TrackAddict ");
+  message += choice;
+  message += FPSTR(savecfg);
+  webserver.send(200, html_text, generate_html_body(message));
 #endif
-}
-void handle_trackaddict_off()
-{
 }
 #endif
 
@@ -1815,6 +1909,143 @@ void handle_hlt_android()
   webserver.send(200, html_text, generate_html_body(message));
 }
 #endif
+
+// WiFi-based presets: these only need the TCP/IP NMEA server (always available),
+// so unlike their *_android BT-SPP counterparts above they work on any board,
+// including chips like the ESP32-S3 that have no classic Bluetooth radio.
+void handle_racechrono_wifi()
+{
+  // /racechrono/wifi
+  log_i("Setting optimal configuration for RaceChrono via WiFi TCP/IP");
+  gps_enable_racechrono();
+  if (!stored_preferences.nmeaTcpServer)
+  {
+    stored_preferences.nmeaTcpServer = true;
+    start_NMEA_server();
+  }
+#ifdef BLEENABLED
+  if (stored_preferences.ble_active)
+  {
+    stored_preferences.ble_active = false;
+    ble_stop();
+  }
+#endif
+#ifdef BTSPPENABLED
+  if (stored_preferences.btspp_active)
+  {
+    stored_preferences.btspp_active = false;
+    bt_spp_stop();
+  }
+#endif
+  String message((char *)0);
+  message.reserve(70);
+  message += F("Set optimal configuration for RaceChrono via WiFi TCP/IP:");
+  message += FPSTR(savecfg);
+  webserver.send(200, html_text, generate_html_body(message));
+}
+#ifdef RACECHRONO_BLE_ENABLED
+// RaceChrono over BLE: the device always exposes the RaceChrono DIY service (0x1FF8) while BLE is
+// on, so this preset only sets the GPS messages RaceChrono needs (GGA+RMC, GSA polled for VDOP) and
+// makes sure BLE is running. Works on every board, phone data is untouched (no phone WiFi needed).
+void handle_racechrono_ble()
+{
+  // /racechrono/ble
+  log_i("Setting optimal configuration for RaceChrono via BLE (RaceChrono DIY device)");
+  gps_enable_racechrono_ble();
+  // Bond with the phone: without stored keys, Android reconnects to a bond the device forgot,
+  // fails encryption and drops the link after ~5-30 s
+  stored_preferences.ble_bonding = true;
+#ifdef BTSPPENABLED
+  if (stored_preferences.btspp_active)
+  {
+    // Same hack as the Harry Lap Timer iOS preset: going from BT-SPP to BLE without a restart crashes the stack
+    stored_preferences.btspp_active = false;
+    stored_preferences.ble_active = true;
+    StoreNVMPreferences(true);
+    webserver.send(200, html_text, generate_html_body(F("<b>RESTARTING</b> to set optimal configuration for RaceChrono via BLE:</p><p>Settings have been already saved</p>")));
+    delay(1000);
+    ESP.restart();
+  }
+#endif
+  if (!stored_preferences.ble_active)
+  {
+    ble_start();
+    stored_preferences.ble_active = true;
+  }
+  else
+  {
+    // BLE already running: ble_start() is skipped, so apply bonding for the next pairing here
+    ble_apply_security();
+  }
+  String message((char *)0);
+  message.reserve(70);
+  message += F("Set optimal configuration for RaceChrono via BLE:");
+  message += FPSTR(savecfg);
+  webserver.send(200, html_text, generate_html_body(message));
+}
+#endif
+
+void handle_racetime_wifi()
+{
+  // /racetime/wifi
+  log_i("Setting optimal configuration for Racetime Lite via WiFi TCP/IP");
+  gps_enable_racetime();
+  if (!stored_preferences.nmeaTcpServer)
+  {
+    stored_preferences.nmeaTcpServer = true;
+    start_NMEA_server();
+  }
+#ifdef BLEENABLED
+  if (stored_preferences.ble_active)
+  {
+    stored_preferences.ble_active = false;
+    ble_stop();
+  }
+#endif
+#ifdef BTSPPENABLED
+  if (stored_preferences.btspp_active)
+  {
+    stored_preferences.btspp_active = false;
+    bt_spp_stop();
+  }
+#endif
+  String message((char *)0);
+  message.reserve(70);
+  message += F("Set optimal configuration for Racetime Lite via WiFi TCP/IP:");
+  message += FPSTR(savecfg);
+  webserver.send(200, html_text, generate_html_body(message));
+}
+void handle_trackaddict_wifi()
+{
+  // /trackaddict/wifi
+  log_i("Setting optimal configuration for TrackAddict via WiFi TCP/IP");
+  gps_enable_trackaddict();
+  if (!stored_preferences.nmeaTcpServer)
+  {
+    stored_preferences.nmeaTcpServer = true;
+    start_NMEA_server();
+  }
+#ifdef BLEENABLED
+  if (stored_preferences.ble_active)
+  {
+    stored_preferences.ble_active = false;
+    ble_stop();
+  }
+#endif
+#ifdef BTSPPENABLED
+  if (stored_preferences.btspp_active)
+  {
+    stored_preferences.btspp_active = false;
+    bt_spp_stop();
+  }
+#endif
+  String message((char *)0);
+  message.reserve(70);
+  message += F("Set optimal configuration for TrackAddict via WiFi TCP/IP:");
+  message += FPSTR(savecfg);
+  webserver.send(200, html_text, generate_html_body(message));
+}
+
 void handle_hlt()
 {
   String choice = webserver.pathArg(0);
@@ -2004,6 +2235,8 @@ void handle_status()
   message += String(BLE_SERVICE_UUID, HEX);
   message += F("<br>BLE Characteristic: ");
   message += String(BLE_CHARACTERISTIC_UUID, HEX);
+  message += F("<br>BLE bonding: ");
+  message += (stored_preferences.ble_bonding ? F("ON") : F("OFF (default)"));
 #else
   message += details_stop_start;
   message += F("><summary>BLE n/a in this firmware</summary></details>");
@@ -2228,6 +2461,9 @@ void WebConfig_start()
   webserver.on(UriBraces("/sv/{}"), handle_svchannel);
   webserver.on(UriBraces("/tcpserver/{}"), handle_tcpserver);
   webserver.on(UriBraces("/hlt/{}"), handle_hlt);
+  webserver.on("/racechrono/wifi", handle_racechrono_wifi);
+  webserver.on("/racetime/wifi", handle_racetime_wifi);
+  webserver.on("/trackaddict/wifi", handle_trackaddict_wifi);
   webserver.on(UriBraces("/wifi/{}"), handle_wifi_mode);
   webserver.on("/restart", HTTP_GET, handle_restart);
   webserver.on("/restart", HTTP_POST, handle_restart_execute);
@@ -2252,6 +2488,10 @@ void WebConfig_start()
 #endif
 #ifdef BLEENABLED
   webserver.on(UriBraces("/ble/{}"), handle_ble);
+  webserver.on(UriBraces("/blebond/{}"), handle_blebond);
+#endif
+#ifdef RACECHRONO_BLE_ENABLED
+  webserver.on("/racechrono/ble", handle_racechrono_ble);
 #endif
 #ifdef TASK_SCHEDULER
   webserver.on(UriBraces("/powersave/{}"), handle_powersave);
@@ -2378,6 +2618,32 @@ void OTA_stop()
 NimBLEServer *pServer = NULL;
 NimBLECharacteristic *pCharacteristicGPS = NULL;
 NimBLECharacteristic *pCharacteristicCommand = NULL;
+#ifdef RACECHRONO_BLE_ENABLED
+NimBLECharacteristic *pCharacteristicRcGpsMain = NULL;
+NimBLECharacteristic *pCharacteristicRcGpsTime = NULL;
+RaceChronoGpsEncoder rcGpsEncoder;
+
+// Feed GPS UART bytes to the RaceChrono encoder and notify each finished fix
+void ble_racechrono_gps_feed(const uint8_t *buf, size_t len)
+{
+  if (!pCharacteristicRcGpsMain || !pCharacteristicRcGpsTime)
+    return;
+  uint32_t now = millis();
+  for (size_t i = 0; i < len; i++)
+  {
+    if (!rcGpsEncoder.feed((char)buf[i], now))
+      continue;
+    // time first: the main packet's sync bits must match a time value the client can read
+    if (rcGpsEncoder.takeTimeChanged())
+    {
+      pCharacteristicRcGpsTime->setValue(rcGpsEncoder.timePacket(), RACECHRONO_GPS_TIME_SIZE);
+      pCharacteristicRcGpsTime->notify();
+    }
+    pCharacteristicRcGpsMain->setValue(rcGpsEncoder.mainPacket(), RACECHRONO_GPS_MAIN_SIZE);
+    pCharacteristicRcGpsMain->notify();
+  }
+}
+#endif // RACECHRONO_BLE_ENABLED
 #if defined(SHOWBATTERY)
 NimBLECharacteristic *pCharBattery = NULL;
 
@@ -2420,14 +2686,17 @@ class MyServerCallbacks : public NimBLEServerCallbacks
     ble_deviceConnected = false;
     ble_client_address = "";
 
-    log_i("BLE Advertisting restarted");
-
     #if defined(SHOWBATTERY) && defined(TASK_SCHEDULER)
     tBLEBatteryNotify.disable();
     #endif
 
-    // v2 of NimBLE: Advertising is no longer automatically restarted when a peer disconnects, so we need to enable it
-    NimBLEDevice::startAdvertising();
+    // v2 of NimBLE: Advertising is no longer automatically restarted when a peer disconnects, so we need to enable it.
+    // Not when BLE is being turned off: ble_stop() disconnects the peer while the stack shuts down.
+    if (stored_preferences.ble_active)
+    {
+      log_i("BLE Advertisting restarted");
+      NimBLEDevice::startAdvertising();
+    }
   }
 } MyServerCallbacks;
 
@@ -2466,6 +2735,15 @@ class MyCharacteristicCallbacks : public NimBLECharacteristicCallbacks
   }
 } MyCommandCharacteristicCallbacks;
 
+// Pairing security from the saved setting: bonding on/off, no MITM (no display/keypad),
+// Secure Connections. NimBLE reads it when a pairing starts, so calling this while BLE
+// is running applies to the next pairing without restarting the stack.
+void ble_apply_security()
+{
+  if (NimBLEDevice::isInitialized())
+    NimBLEDevice::setSecurityAuth(stored_preferences.ble_bonding, /*mitm*/ false, /*sc*/ true);
+}
+
 void ble_start()
 {
 #ifdef BTSPPENABLED
@@ -2485,18 +2763,29 @@ void ble_start()
   ble_mtu = NimBLEDevice::getMTU();
   log_d("BLE MTU set to: %d", ble_mtu);
   NimBLEDevice::setSecurityIOCap(BLE_HS_IO_NO_INPUT_OUTPUT);
-  NimBLEDevice::setSecurityAuth(/*BLE_SM_PAIR_AUTHREQ_BOND | BLE_SM_PAIR_AUTHREQ_MITM |*/ BLE_SM_PAIR_AUTHREQ_SC);
+  ble_apply_security();
   // Create the BLE Server
   pServer = NimBLEDevice::createServer();
-  pServer->setCallbacks(&MyServerCallbacks);
+  // MyServerCallbacks is a static object: false stops deinit(true) in ble_stop() from deleting it
+  pServer->setCallbacks(&MyServerCallbacks, false);
   // Create the BLE Service for GPS - Service and Location
   NimBLEService *pServiceGPS = pServer->createService(BLE_SERVICE_UUID);
   // Create a BLE Characteristic for the GPS - Speed and Location characteristic
   pCharacteristicGPS = pServiceGPS->createCharacteristic(BLE_CHARACTERISTIC_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);  
-  // Start the service
-  pServiceGPS->start();
   // Start advertising
   NimBLEAdvertising *pAdvertising = NimBLEDevice::getAdvertising();
+
+#ifdef RACECHRONO_BLE_ENABLED
+  // RaceChrono DIY service, advertised first so it always fits in the advertising packet
+  NimBLEService *pServiceRaceChrono = pServer->createService(RC_BLE_SERVICE_UUID);
+  pCharacteristicRcGpsMain = pServiceRaceChrono->createCharacteristic(RC_BLE_GPS_MAIN_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
+  pCharacteristicRcGpsTime = pServiceRaceChrono->createCharacteristic(RC_BLE_GPS_TIME_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
+  rcGpsEncoder.reset();
+  pCharacteristicRcGpsMain->setValue(rcGpsEncoder.mainPacket(), RACECHRONO_GPS_MAIN_SIZE);
+  pCharacteristicRcGpsTime->setValue(rcGpsEncoder.timePacket(), RACECHRONO_GPS_TIME_SIZE);
+  pAdvertising->addServiceUUID(pServiceRaceChrono->getUUID());
+#endif
+
   pAdvertising->addServiceUUID(pServiceGPS->getUUID());
 
   // Device info service
@@ -2514,7 +2803,6 @@ void ble_start()
   // Add a write characteristic to handle commands via BLE - reserved for commands "reboot" and "wifista"
   pCharacteristicCommand = pServiceInfo->createCharacteristic(BLE_RECONFIG_CHARACTERISTIC_UUID, NIMBLE_PROPERTY::WRITE_NR);
   pCharacteristicCommand->setCallbacks(&MyCommandCharacteristicCallbacks);
-  pServiceInfo->start();
   pAdvertising->addServiceUUID(pServiceInfo->getUUID());
 
 #if defined(SHOWBATTERY)
@@ -2530,7 +2818,6 @@ void ble_start()
     #endif
     if (pCharBattery)
     {
-      pServiceBattery->start();
       uint8_t batterypct=LiPoChargePercentage(ReadBatteryVoltage());
       pCharBattery->setValue(batterypct);
       log_d("BLE pCharBattery value set to: %d", batterypct);
@@ -2551,7 +2838,14 @@ void ble_start()
   // define appearance, from https://www.bluetooth.com/wp-content/uploads/Sitecore-Media-Library/Gatt/Xml/Characteristics/org.bluetooth.characteristic.gap.appearance.xml
   pAdvertising->setAppearance(5186);
   /** If your device is battery powered you may consider setting scan response to false as it will extend battery life at the expense of less data sent.  */
+#ifdef RACECHRONO_BLE_ENABLED
+  // Scan response is on for RaceChrono: it carries the device name, so RaceChrono's device list
+  // shows "BonoGPS-XXXX" next to other DIY devices (e.g. a CAN bridge) instead of a bare address.
+  pAdvertising->enableScanResponse(true);
+  pAdvertising->setName(ble_device_id);
+#else
   pAdvertising->enableScanResponse(false);
+#endif
   // pAdvertising->setMinPreferred(0x06); // functions that help with iPhone connections issue -> find out more at https://github.com/h2zero/NimBLE-Arduino/issues/129
   // pAdvertising->setMinPreferred(0x0);  // set value to 0x00 to not advertise this parameter
 
@@ -2564,6 +2858,11 @@ void ble_stop()
   if (NimBLEDevice::isInitialized())
   {
     NimBLEDevice::stopAdvertising();
+#ifdef RACECHRONO_BLE_ENABLED
+    // deinit(true) deletes the server and its characteristics
+    pCharacteristicRcGpsMain = NULL;
+    pCharacteristicRcGpsTime = NULL;
+#endif
     NimBLEDevice::deinit(true);
     #if defined(SHOWBATTERY) && defined(TASK_SCHEDULER)
     tBLEBatteryNotify.disable();
@@ -2708,8 +3007,8 @@ void gps_initialize_settings()
     push_gps_message(UBLOX_GxGBS_OFF, sizeof(UBLOX_GxGBS_OFF));
   }
 
-#ifdef BTSPPENABLED
-  // apply settings required by TrackAddict
+  // re-apply app presets (talker ID, SV filter, polling): the GPS loses them on a
+  // power cycle. Not BT-SPP specific: the WiFi and BLE presets set them too.
   if (stored_preferences.trackaddict)
   {
     gps_enable_trackaddict();
@@ -2722,11 +3021,17 @@ void gps_initialize_settings()
   {
     gps_enable_racetime();
   }
+#ifdef RACECHRONO_BLE_ENABLED
+  else if (stored_preferences.racechrono_ble)
+  {
+    // a receiver that powers up with GLL/VTG on would otherwise keep sending them
+    gps_enable_racechrono_ble();
+  }
+#endif
   else
   {
     push_gps_message(UBLOX_INIT_CHANNEL_ALL, sizeof(UBLOX_INIT_CHANNEL_ALL));
   }
-#endif
 
   gps_set_rate(stored_preferences.gps_rate);
 #ifdef TASK_SCHEDULER
@@ -2847,7 +3152,15 @@ void loop()
     }
 #endif
 
+#ifdef RACECHRONO_BLE_ENABLED
+    // RaceChrono binary GPS packets: decoded even with no client connected, so the
+    // date is already known and the first fix goes out as soon as RaceChrono connects
+    if (stored_preferences.ble_active)
+      ble_racechrono_gps_feed(sbuf, len);
+#endif
+
 #ifdef BLEENABLED
+
     if (ble_deviceConnected && stored_preferences.ble_active)
     {
       // we have BLE active
